@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Prueba API LSM</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 50px;
+    }
+    #resultado {
+      margin-top: 20px;
+      font-size: 2rem;
+      font-weight: bold;
+    }
+    #iniciar {
+      padding: 10px 20px;
+      font-size: 1.2rem;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <h1>Prueba de API - LSM</h1>
+  <button id="iniciar">Iniciar detección</button>
+  <div id="resultado">Letra detectada: <span id="letra">---</span></div>
+
+  <script>
+    document.getElementById("iniciar").addEventListener("click", function () {
+      fetch("http://localhost:5000/detect", {  // Cambia esto si tu API tiene otra URL
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ accion: "detectar" }), // Puedes enviar info si tu API lo necesita
+      })
+        .then((response) => response.json())
+        .then((data) => {
+          document.getElementById("letra").innerText = data.letra || "Sin detección";
+        })
+        .catch((err) => {
+          console.error("Error al hacer la petición:", err);
+          document.getElementById("letra").innerText = "Error";
+        });
+    });
+  </script>
+</body>
+</html>

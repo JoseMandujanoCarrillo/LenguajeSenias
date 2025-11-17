@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Traductor LSM - Web</title>
+  <style>
+    body {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      background: #121212;
+      color: white;
+      font-family: sans-serif;
+    }
+
+    #canvas {
+      border: 2px solid #00ff88;
+      border-radius: 10px;
+      margin-top: 15px;
+    }
+
+    #output {
+      font-size: 48px;
+      margin-top: 15px;
+      color: #00ff88;
+    }
+  </style>
+</head>
+
+<body>
+  <h1>Traductor de Lengua de Señas Mexicana</h1>
+
+  <video id="video" autoplay playsinline style="visibility:hidden; position:absolute;"></video>
+
+  <canvas id="canvas" width="640" height="480"></canvas>
+
+  <div id="output">✋ Esperando señal...</div>
+
+  <script type="module">
+    import {
+      FilesetResolver,
+      HandLandmarker
+    } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.8";
+
+    const video = document.getElementById("video");
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
+    const outputDiv = document.getElementById("output");
+
+    let handLandmarker;
+    let lastPinkyY = null; // Valor inicial vacío
+
+    async function setupCamera() {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { width: 640, height: 480 }
+        });
+        video.srcObject = stream;
+        await new Promise(resolve => (video.onloadedmetadata = resolve));
+      } catch (err) {
+        alert("🚫 No se pudo acceder a la cámara");
+        console.error(err);
+      }
+    }
+
+    async function loadModel() {
+      const filesetResolver = await FilesetResolver.forVisionTasks(
+        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.8/wasm"
+      );
+
+      handLandmarker = await HandLandmarker.createFromOptions(filesetResolver, {
+        baseOptions: {
+          modelAssetPath:
+            "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task"
+        },
+        runningMode: "VIDEO",
+        numHands: 1
+      });
+    }
+
+    function drawLandmarks(landmarks) {
+      ctx.fillStyle = "#ff0000";
+      landmarks.forEach(point => {
+        ctx.beginPath();
+        ctx.arc(point.x * canvas.width, point.y * canvas.height, 5, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+
+    function detectarLetra(dedos) {
+      const d = JSON.stringify(dedos);
+      if (d === "[1,1,0,0,0]") return "A";
+      if (d === "[0,0,0,0,0]") return "E";
+      if (d === "[0,0,1,0,0]") return "I";
+      if (d === "[1,0,1,0,0]") return "O";
+      if (d === "[1,1,1,1,1]") return "5";
+      return null;
+    }
+
+    function detectarMovimientoJ(pinkyY) {
+      if (lastPinkyY !== null) {
+        const deltaY = Math.abs(pinkyY - lastPinkyY);
+        lastPinkyY = pinkyY;
+        return deltaY > 0.05; // Sensibilidad ajustada
+      }
+      lastPinkyY = pinkyY;
+      return false;
+    }
+
+    function analyzeHand(landmarks) {
+      // Dedos levantados: thumb, index, middle, ring, pinky
+      const dedos = [
+        landmarks[4].x < landmarks[3].x,
+        landmarks[8].y < landmarks[6].y,
+        landmarks[12].y < landmarks[10].y,
+        landmarks[16].y < landmarks[14].y,
+        landmarks[20].y < landmarks[18].y
+      ];
+
+      const letra = detectarLetra(dedos);
+      if (letra) {
+        outputDiv.textContent = letra;
+        return;
+      }
+
+      // Detectar J solo si la mano está con forma de I
+      if (dedos.join("") === "00100") {
+        const pinkyY = landmarks[20].y;
+        if (detectarMovimientoJ(pinkyY)) {
+          outputDiv.textContent = "J";
+        }
+      }
+    }
+
+    async function mainLoop() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+      const results = await handLandmarker.detectForVideo(video, performance.now());
+
+      if (results.landmarks && results.landmarks[0]) {
+        drawLandmarks(results.landmarks[0]);
+        analyzeHand(results.landmarks[0]);
+      } else {
+        // Si no hay mano, mantener última letra o cambiar a "Detectando..."
+        outputDiv.textContent = "🧐 Detectando...";
+      }
+
+      requestAnimationFrame(mainLoop);
+    }
+
+    async function main() {
+      await setupCamera();
+      await loadModel();
+      mainLoop();
+    }
+
+    main();
+  </script>
+</body>
+</html>
